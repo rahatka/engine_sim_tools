@@ -1,0 +1,273 @@
+import "engine_sim.mr"
+
+units units()
+
+public node veh {
+
+    // Cooper-Climax
+    // Coventry Climax FPF 2.5-litre
+    //
+    // Representative 1959-1960
+    // Formula 1 specification
+    //
+    //
+    // VEHICLE:
+    //
+    // Cooper T51 / similar FPF-powered
+    // rear-engined Grand Prix car
+    //
+    //
+    // MASS:
+    //
+    // Typical race-ready Cooper T51:
+    //
+    //   ~500-520 kg
+    //
+    // For simulation:
+    //
+    //   510 kg
+    //
+    //
+    // ENGINE:
+    //
+    // Coventry Climax FPF
+    //
+    // inline 4
+    // naturally aspirated
+    //
+    // ~2495 cc
+    //
+    // bore   = 94.0 mm
+    // stroke = 89.9 mm
+    //
+    // DOHC
+    // 2 valves / cylinder
+    //
+    // compression ~= 11.9 : 1
+    //
+    // 240 bhp @ 6750 rpm
+    //
+    // ~286 Nm @ 5000 rpm
+    //
+    // engine mass ~= 131 kg
+    //
+    //
+    // TRANSMISSION:
+    //
+    // mid-engine
+    // rear-wheel drive
+    //
+    // Cooper / Citroen-derived
+    // transaxle arrangement
+    //
+    // Usually 4 forward gears
+    //
+    //
+    // TYRES:
+    //
+    // Period F1 rear tyres were roughly
+    // in the 15-inch wheel / ~650-700 mm
+    // overall diameter range.
+    //
+    // For simulation:
+    //
+    // effective rolling radius:
+    //
+    //   ~330 mm
+    //
+    //
+    // TOP SPEED:
+    //
+    // Depending on circuit gearing:
+    //
+    //   ~250-270 km/h
+    //
+    // For a representative fast-circuit
+    // setup use:
+    //
+    //   ~260 km/h @ 6750 rpm
+    //
+    //
+    // circumference:
+    //
+    //   2*pi*0.330
+    //   = 2.073 m
+    //
+    // total reduction:
+    //
+    //   6750 * 2.073 * 60
+    //   -----------------
+    //      260 * 1000
+    //
+    //   = 3.230
+    //
+    //
+    // Therefore a useful representative
+    // final-drive ratio is:
+    //
+    //   3.23 : 1
+    //
+    // This should be considered
+    // CIRCUIT-DEPENDENT gearing,
+    // not one universal Cooper ratio.
+
+    input diff_ratio: 3.23;
+
+    alias output __out: vehicle;
+
+    label car_mass(510)
+
+    vehicle vehicle(
+        mass: car_mass * units.kg,
+
+        // Very small frontal area,
+        // but exposed wheels and suspension.
+        //
+        // Reconstructed aerodynamic value.
+        drag_coefficient: 0.50,
+
+        // approximate envelope:
+        //
+        // width  ~= 1450 mm
+        // height ~= 950 mm
+        cross_sectional_area:
+            (1450 * units.mm) * (950 * units.mm),
+
+        diff_ratio: diff_ratio,
+
+        // reconstructed effective
+        // rolling radius
+        tire_radius: 330 * units.mm,
+
+        // racing tyres / bearings
+        rolling_resistance:
+            0.015 * car_mass * 9.81
+    )
+}
+
+
+// Coventry Climax FPF 2.5
+//
+//
+// ENGINE:
+//
+// inline 4
+//
+// 2495 cc
+//
+// 94.0 x 89.9 mm
+//
+// DOHC
+// 2 valves / cylinder
+//
+// ~240 bhp @ 6750 rpm
+//
+// ~286 Nm @ 5000 rpm
+//
+//
+// CHARACTER:
+//
+// The FPF has considerably more
+// mid-range torque than later
+// 1.5-litre F1 engines.
+//
+// It therefore does not need
+// extremely close ratios.
+//
+//
+// TRANSMISSION:
+//
+// Cooper T51 commonly used a
+// 4-speed transaxle.
+//
+// Exact ratios varied between:
+//   - chassis
+//   - gearbox specification
+//   - circuit
+//
+// Therefore the following is a
+// reconstructed GP ratio set.
+//
+// Proposed:
+//
+//   1st = 2.45
+//   2nd = 1.65
+//   3rd = 1.25
+//   4th = 1.00
+//
+//
+// With:
+//
+// final drive = 3.23
+// radius      = 330 mm
+// rpm         = 6750
+//
+// approximate speeds:
+//
+//   1st = 106 km/h
+//   2nd = 158 km/h
+//   3rd = 208 km/h
+//   4th = 260 km/h
+//
+//
+// RPM after shifting:
+//
+// 1st -> 2nd:
+//
+//   6750 * 1.65 / 2.45
+//
+//   = 4546 rpm
+//
+// 2nd -> 3rd:
+//
+//   6750 * 1.25 / 1.65
+//
+//   = 5114 rpm
+//
+// 3rd -> 4th:
+//
+//   6750 * 1.00 / 1.25
+//
+//   = 5400 rpm
+//
+//
+// This keeps the engine reasonably
+// close to its strong 5000-6750 rpm
+// racing range.
+//
+//
+// CLUTCH:
+//
+// Peak engine torque:
+//
+//   ~286 Nm
+//
+// Allowing substantial racing margin:
+//
+//   clutch capacity ~= 450 Nm
+//
+
+public node trn {
+
+    input torque: 450.0 * units.Nm;
+
+    alias output __out:
+        transmission(
+            max_clutch_torque: torque,
+
+            max_clutch_flex: 8 * units.deg,
+            limit_clutch_flex: true,
+
+            clutch_stiffness:
+                160 * units.Nm / units.deg,
+
+            clutch_damping: 3.0,
+
+            simulate_flex: true
+        )
+
+        .add_gear(2.450) // 1st — ~106 km/h @ 6750 rpm
+        .add_gear(1.650) // 2nd — ~158 km/h
+        .add_gear(1.250) // 3rd — ~208 km/h
+        .add_gear(1.000);// 4th — ~260 km/h
+}

@@ -1,0 +1,267 @@
+import "engine_sim.mr"
+
+units units()
+
+public node veh {
+
+    // FIAT Tipo 801 / 401
+    // 1920-1921 Grand Prix / racing car
+    //
+    // NOTE:
+    //
+    //   Tipo 801 = chassis / car
+    //   Tipo 401 = engine
+    //
+    // This is the 3-litre FOUR-cylinder car,
+    // not the later 801/402 straight-eight.
+    //
+    //
+    // WEIGHT:
+    //
+    //   ~810 kg
+    //
+    //
+    // WHEELBASE:
+    //
+    //   2750 mm
+    //
+    //
+    // ENGINE:
+    //
+    // Fiat Tipo 401
+    //
+    // inline 4
+    // naturally aspirated
+    //
+    // 2973 cc
+    //
+    // bore   = 85 mm
+    // stroke = 131 mm
+    //
+    // DOHC
+    // 4 valves / cylinder
+    //
+    // ~112 hp @ 4000 rpm
+    //
+    //
+    // HISTORICAL MAXIMUM SPEED:
+    //
+    //   ~150 km/h
+    //
+    //
+    // TRANSMISSION:
+    //
+    // front engine
+    // rear-wheel drive
+    //
+    // 4-speed manual gearbox
+    // torque-tube final drive
+    //
+    //
+    // TYRES:
+    //
+    // Exact tyre dimensions for the
+    // 801/401 are difficult to establish.
+    //
+    // Early-1920s GP cars commonly used
+    // very tall ~32-34 inch tyres.
+    //
+    // For simulation I use:
+    //
+    //   effective rolling radius ~= 410 mm
+    //
+    // circumference:
+    //
+    //   2*pi*0.410
+    //   = 2.576 m
+    //
+    //
+    // FINAL DRIVE RECONSTRUCTION
+    //
+    // Assuming:
+    //
+    //   engine speed = 4000 rpm
+    //   top gear     = 1.00
+    //   top speed    = 150 km/h
+    //
+    // total reduction:
+    //
+    //   4000 * 2.576 * 60
+    //   -----------------
+    //      150 * 1000
+    //
+    //   = 4.122
+    //
+    //
+    // Therefore:
+    //
+    //   diff_ratio ~= 4.12
+    //
+    // This is a reconstructed overall
+    // final reduction, NOT a confirmed
+    // FIAT factory axle ratio.
+
+    input diff_ratio: 4.12;
+
+    alias output __out: vehicle;
+
+    label car_mass(810)
+
+    vehicle vehicle(
+        mass: car_mass * units.kg,
+
+        // Narrow body but exposed wheels,
+        // axles, suspension and driver.
+        //
+        // No measured Cd appears to survive.
+        //
+        // This is a simulation estimate.
+        drag_coefficient: 0.60,
+
+        // Approximate frontal envelope.
+        //
+        // Exact body width/height figures
+        // are not securely documented.
+        //
+        // Typical early-GP proportions:
+        //
+        // width  ~= 1500 mm
+        // height ~= 1200 mm
+        cross_sectional_area:
+            (1500 * units.mm) * (1200 * units.mm),
+
+        diff_ratio: diff_ratio,
+
+        // reconstructed effective rolling radius
+        tire_radius: 410 * units.mm,
+
+        // Narrow high-pressure tyres
+        // and relatively primitive bearings.
+        rolling_resistance:
+            0.020 * car_mass * 9.81
+    )
+}
+
+
+// FIAT Tipo 801 / 401
+//
+//
+// ENGINE:
+//
+// Tipo 401
+//
+// 4-cylinder
+// 2973 cc
+// 85 x 131 mm
+// DOHC
+// 4 valves/cylinder
+//
+// ~112 hp @ 4000 rpm
+//
+//
+// TRANSMISSION:
+//
+// 4-speed manual
+//
+// torque-tube rear drive
+//
+// Exact factory gearbox ratios
+// have not yet been located.
+//
+// Therefore the ratios below are
+// reconstructed for a 1921 GP car.
+//
+// Unlike the later high-revving cars,
+// the 401 has:
+//   - only ~4000 rpm rated speed
+//   - long 131 mm stroke
+//   - strong low/mid-range torque
+//
+// Therefore relatively wide ratios
+// are appropriate.
+//
+// Proposed:
+//
+//   1st = 3.20
+//   2nd = 2.00
+//   3rd = 1.38
+//   4th = 1.00
+//
+//
+// With:
+//
+// final reduction = 4.12
+// tyre radius      = 410 mm
+// engine speed     = 4000 rpm
+//
+// approximate speeds:
+//
+//   1st =  47 km/h
+//   2nd =  75 km/h
+//   3rd = 109 km/h
+//   4th = 150 km/h
+//
+//
+// RPM after shifting at 4000:
+//
+// 1st -> 2nd:
+//
+//   4000 * 2.00 / 3.20
+//   = 2500 rpm
+//
+// 2nd -> 3rd:
+//
+//   4000 * 1.38 / 2.00
+//   = 2760 rpm
+//
+// 3rd -> 4th:
+//
+//   4000 * 1.00 / 1.38
+//   = 2899 rpm
+//
+//
+// This is deliberately much wider
+// than a 1950s Formula racing gearbox.
+//
+//
+// CLUTCH:
+//
+// 112 hp @ 4000 rpm:
+//
+//   112 bhp ~= 83.5 kW
+//
+// torque at rated power:
+//
+//   T ~= 199 Nm
+//
+// Actual peak torque should be above
+// this figure.
+//
+// A ~350 Nm clutch capacity gives
+// sensible reserve.
+//
+
+public node trn {
+
+    input torque: 350.0 * units.Nm;
+
+    alias output __out:
+        transmission(
+            max_clutch_torque: torque,
+
+            max_clutch_flex: 12 * units.deg,
+            limit_clutch_flex: true,
+
+            clutch_stiffness:
+                90 * units.Nm / units.deg,
+
+            clutch_damping: 2.5,
+
+            simulate_flex: true
+        )
+
+        .add_gear(3.200) // 1st — ~47 km/h @ 4000 rpm
+        .add_gear(2.000) // 2nd — ~75 km/h
+        .add_gear(1.380) // 3rd — ~109 km/h
+        .add_gear(1.000);// 4th — ~150 km/h
+}

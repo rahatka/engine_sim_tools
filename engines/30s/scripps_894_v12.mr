@@ -1,0 +1,841 @@
+// Engine Sim V0.1.14A
+// 1932 Scripps 302 275 @ 2200
+// Created by oror 2026
+
+// bank 2
+// stroke=133.361 mm Δstroke=0.011 mm
+// TDC at 40.603°, Δσ=0.603°, ΔTDC=-0.030 mm, CR=6.174
+// CR-optimal params: L1=203.228 or R1=74.244 or ψ=40.074°
+// bank 40.000°, avg-optimized ψ=44.46°, artic TDC=48.926°
+// ΔVolume=0.009%, ΔCR=-0.091%
+
+// CR-optimal R1 avg 74.244
+// CR-optimal L1 avg 203.228
+
+// actual displacement: 14.646 L 893.77 CI avg CR: 6.177
+
+/*
+{
+  "artic_cfg": {
+    "chamber_volumes": [
+      235.613,
+      235.889
+    ],
+    "comp_R1": [
+      74.244
+    ],
+    "comp_ign": [
+      0.603
+    ],
+    "cyl_per_bank": 6,
+    "num_of_banks": 2,
+    "psi": [
+      40
+    ],
+    "sigma": [
+      40
+    ]
+  },
+  "cam_cfg": {
+    "equal_base_radius": true,
+    "exhaust_at_lift": 0.508,
+    "exhaust_base_mult": 2.167,
+    "exhaust_cos": false,
+    "exhaust_sigma": 2.5,
+    "exhaust_trim": 0.6,
+    "exhaust_volume": 0.45,
+    "intake_at_lift": 0.508,
+    "intake_base_mult": 2.167,
+    "intake_cos": false,
+    "intake_sigma": 2.5,
+    "intake_trim": 0.6,
+    "intake_volume": 0.45,
+    "lift_significant_fraction": 250.0,
+    "ramp_position": 0.0,
+    "ramp_steepness": 1.0,
+    "resolution": 64,
+    "roller_tappet_radius": 0.6
+  },
+  "flow_cfg": {
+    "collector_area_coeff": 0.3,
+    "exhaust_flange_dia": null,
+    "exhaust_port_dia": null,
+    "exhaust_stem_dia": 11.1,
+    "flow_mult": 0.9,
+    "intake_port_dia": null,
+    "intake_runner_dia_mult": 1.0,
+    "intake_stem_dia": 11.1,
+    "ir_to_er_ratio": 3.0,
+    "max_power_rpm": 2200.0,
+    "max_torque_rpm": 1200.0,
+    "port_to_valve_area": 1.0,
+    "power_factor": 1.0,
+    "primary_area_coeff": 1.1,
+    "resolution": 32,
+    "smoothness": 2.0,
+    "valve_to_stem_dia": 4.5
+  },
+  "ign_cfg": {
+    "end_deg": 23,
+    "exp_mode": 2,
+    "flywheel": 2,
+    "resolution": 16,
+    "start_rpm": 500
+  }
+}
+*/
+
+import "engine_sim.mr"
+import "../../fuel/30.mr"
+
+units units()
+constants constants()
+
+label bore(107.95) // 4 1/4
+label stroke(133.35) // 5 1/4
+label compression_ratio(6.18)
+label con_rod(276.225) // 10 7/8
+label L1(203.2) // ~ 8
+label R1(74.21565) // ~ 2 59/64
+label psi(40.0 * units.deg) // ~
+label compression_height(130.048 / 2 * units.mm) // 5.12 len
+label intake_valve_diameter(57.15) // 2 1/4 c ; .437 stem
+label exhaust_valve_diameter(57.15) // 2 1/4 c ; .437 stem
+label intake_valves(1.0)
+label exhaust_valves(1.0)
+
+label redline(2500.0) // RPM
+
+label cyl(12.0)
+label row(2.0)
+label cycle(720.0 * units.deg)
+label rot(cycle / cyl)
+label rot90(90.0 * units.deg)
+label rot180(180.0 * units.deg)
+label rot360(360.0 * units.deg)
+label vee(40.0 * units.deg)
+
+label cyl_base(cyl / row)
+label rot_base(cycle / cyl_base)
+
+// only lifts
+label IVL(9.525) // .375
+label EVL(9.525) // .375
+label IVO(10.0 * units.deg) //BTDC
+label IVC(40.0 * units.deg) //ABDC
+label EVO(38.0 * units.deg) //BBDC
+label EVC(5.0 * units.deg) //ATDC
+
+label intake_duration(IVO + IVC + rot180)
+label exhaust_duration(EVO + EVC + rot180)
+
+label ILC((rot180 - IVO + IVC) / 2.0 + rot360)
+label ELC((rot180 - EVO + EVC) / 2.0 + rot180)
+
+label piston_mass(1389.13) // 49 oz
+label con_rod_mass(3401.94) // 164 pair oz
+label slave_rod_mass(1247.38) // ?
+label crank_mass(60.0) // ? kg
+label flywheel_mass(15.0) // kg
+
+label exhaust_delay_coeff(1.5)
+
+public node variant_0 {
+    output s1: 0;
+    output s5: 1;
+    output s3: 2;
+    output s6: 3;
+    output s2: 4;
+    output s4: 5;
+}
+
+public node intake_lobe_profile {
+    // lobes.py v1.0 | 230.0 223.0 LSA 105.75 ADV 0.75 OVL 15.0
+    alias output __out: _lobe_profile;
+    function _lobe_profile(2.137 * units.deg)
+        _lobe_profile
+        .add_sample(-68.376 * units.deg, 0.000 * units.mm)
+        .add_sample(-66.239 * units.deg, 0.043 * units.mm)
+        .add_sample(-64.102 * units.deg, 0.146 * units.mm)
+        .add_sample(-61.966 * units.deg, 0.325 * units.mm)
+        .add_sample(-59.829 * units.deg, 0.475 * units.mm)
+        .add_sample(-57.692 * units.deg, 0.619 * units.mm)
+        .add_sample(-55.555 * units.deg, 0.783 * units.mm)
+        .add_sample(-53.419 * units.deg, 0.962 * units.mm)
+        .add_sample(-51.282 * units.deg, 1.158 * units.mm)
+        .add_sample(-49.145 * units.deg, 1.391 * units.mm)
+        .add_sample(-47.008 * units.deg, 1.647 * units.mm)
+        .add_sample(-44.872 * units.deg, 1.927 * units.mm)
+        .add_sample(-42.735 * units.deg, 2.236 * units.mm)
+        .add_sample(-40.598 * units.deg, 2.597 * units.mm)
+        .add_sample(-38.461 * units.deg, 2.994 * units.mm)
+        .add_sample(-36.325 * units.deg, 3.428 * units.mm)
+        .add_sample(-34.188 * units.deg, 3.903 * units.mm)
+        .add_sample(-32.051 * units.deg, 4.430 * units.mm)
+        .add_sample(-29.914 * units.deg, 4.984 * units.mm)
+        .add_sample(-27.778 * units.deg, 5.547 * units.mm)
+        .add_sample(-25.641 * units.deg, 6.129 * units.mm)
+        .add_sample(-23.504 * units.deg, 6.685 * units.mm)
+        .add_sample(-21.367 * units.deg, 7.184 * units.mm)
+        .add_sample(-19.231 * units.deg, 7.666 * units.mm)
+        .add_sample(-17.094 * units.deg, 8.092 * units.mm)
+        .add_sample(-14.957 * units.deg, 8.440 * units.mm)
+        .add_sample(-12.820 * units.deg, 8.769 * units.mm)
+        .add_sample(-10.684 * units.deg, 8.993 * units.mm)
+        .add_sample(-8.547 * units.deg, 9.208 * units.mm)
+        .add_sample(-6.410 * units.deg, 9.347 * units.mm)
+        .add_sample(-4.273 * units.deg, 9.421 * units.mm)
+        .add_sample(-2.137 * units.deg, 9.493 * units.mm)
+        .add_sample(0.000 * units.deg, 9.525 * units.mm)
+        .add_sample(2.137 * units.deg, 9.493 * units.mm)
+        .add_sample(4.273 * units.deg, 9.421 * units.mm)
+        .add_sample(6.410 * units.deg, 9.347 * units.mm)
+        .add_sample(8.547 * units.deg, 9.208 * units.mm)
+        .add_sample(10.684 * units.deg, 8.993 * units.mm)
+        .add_sample(12.820 * units.deg, 8.769 * units.mm)
+        .add_sample(14.957 * units.deg, 8.440 * units.mm)
+        .add_sample(17.094 * units.deg, 8.092 * units.mm)
+        .add_sample(19.231 * units.deg, 7.666 * units.mm)
+        .add_sample(21.367 * units.deg, 7.184 * units.mm)
+        .add_sample(23.504 * units.deg, 6.685 * units.mm)
+        .add_sample(25.641 * units.deg, 6.129 * units.mm)
+        .add_sample(27.778 * units.deg, 5.547 * units.mm)
+        .add_sample(29.914 * units.deg, 4.984 * units.mm)
+        .add_sample(32.051 * units.deg, 4.430 * units.mm)
+        .add_sample(34.188 * units.deg, 3.903 * units.mm)
+        .add_sample(36.325 * units.deg, 3.428 * units.mm)
+        .add_sample(38.461 * units.deg, 2.994 * units.mm)
+        .add_sample(40.598 * units.deg, 2.597 * units.mm)
+        .add_sample(42.735 * units.deg, 2.236 * units.mm)
+        .add_sample(44.872 * units.deg, 1.927 * units.mm)
+        .add_sample(47.008 * units.deg, 1.647 * units.mm)
+        .add_sample(49.145 * units.deg, 1.391 * units.mm)
+        .add_sample(51.282 * units.deg, 1.158 * units.mm)
+        .add_sample(53.419 * units.deg, 0.962 * units.mm)
+        .add_sample(55.555 * units.deg, 0.783 * units.mm)
+        .add_sample(57.692 * units.deg, 0.619 * units.mm)
+        .add_sample(59.829 * units.deg, 0.475 * units.mm)
+        .add_sample(61.966 * units.deg, 0.325 * units.mm)
+        .add_sample(64.102 * units.deg, 0.146 * units.mm)
+        .add_sample(66.239 * units.deg, 0.043 * units.mm)
+        .add_sample(68.376 * units.deg, 0.000 * units.mm)
+}
+
+public node exhaust_lobe_profile {
+    // lobes.py v1.0 | 230.0 223.0 LSA 105.75 ADV 0.75 OVL 15.0
+    alias output __out: _lobe_profile;
+    function _lobe_profile(2.072 * units.deg)
+        _lobe_profile
+        .add_sample(-66.295 * units.deg, 0.000 * units.mm)
+        .add_sample(-64.223 * units.deg, 0.045 * units.mm)
+        .add_sample(-62.151 * units.deg, 0.155 * units.mm)
+        .add_sample(-60.080 * units.deg, 0.335 * units.mm)
+        .add_sample(-58.008 * units.deg, 0.485 * units.mm)
+        .add_sample(-55.936 * units.deg, 0.629 * units.mm)
+        .add_sample(-53.865 * units.deg, 0.793 * units.mm)
+        .add_sample(-51.793 * units.deg, 0.972 * units.mm)
+        .add_sample(-49.721 * units.deg, 1.181 * units.mm)
+        .add_sample(-47.649 * units.deg, 1.415 * units.mm)
+        .add_sample(-45.578 * units.deg, 1.671 * units.mm)
+        .add_sample(-43.506 * units.deg, 1.952 * units.mm)
+        .add_sample(-41.434 * units.deg, 2.281 * units.mm)
+        .add_sample(-39.363 * units.deg, 2.645 * units.mm)
+        .add_sample(-37.291 * units.deg, 3.043 * units.mm)
+        .add_sample(-35.219 * units.deg, 3.487 * units.mm)
+        .add_sample(-33.147 * units.deg, 3.987 * units.mm)
+        .add_sample(-31.076 * units.deg, 4.521 * units.mm)
+        .add_sample(-29.004 * units.deg, 5.079 * units.mm)
+        .add_sample(-26.932 * units.deg, 5.641 * units.mm)
+        .add_sample(-24.861 * units.deg, 6.191 * units.mm)
+        .add_sample(-22.789 * units.deg, 6.750 * units.mm)
+        .add_sample(-20.717 * units.deg, 7.251 * units.mm)
+        .add_sample(-18.645 * units.deg, 7.703 * units.mm)
+        .add_sample(-16.574 * units.deg, 8.129 * units.mm)
+        .add_sample(-14.502 * units.deg, 8.457 * units.mm)
+        .add_sample(-12.430 * units.deg, 8.786 * units.mm)
+        .add_sample(-10.359 * units.deg, 9.011 * units.mm)
+        .add_sample(-8.287 * units.deg, 9.212 * units.mm)
+        .add_sample(-6.215 * units.deg, 9.351 * units.mm)
+        .add_sample(-4.143 * units.deg, 9.426 * units.mm)
+        .add_sample(-2.072 * units.deg, 9.493 * units.mm)
+        .add_sample(0.000 * units.deg, 9.525 * units.mm)
+        .add_sample(2.072 * units.deg, 9.493 * units.mm)
+        .add_sample(4.143 * units.deg, 9.426 * units.mm)
+        .add_sample(6.215 * units.deg, 9.351 * units.mm)
+        .add_sample(8.287 * units.deg, 9.212 * units.mm)
+        .add_sample(10.359 * units.deg, 9.011 * units.mm)
+        .add_sample(12.430 * units.deg, 8.786 * units.mm)
+        .add_sample(14.502 * units.deg, 8.457 * units.mm)
+        .add_sample(16.574 * units.deg, 8.129 * units.mm)
+        .add_sample(18.645 * units.deg, 7.703 * units.mm)
+        .add_sample(20.717 * units.deg, 7.251 * units.mm)
+        .add_sample(22.789 * units.deg, 6.750 * units.mm)
+        .add_sample(24.861 * units.deg, 6.191 * units.mm)
+        .add_sample(26.932 * units.deg, 5.641 * units.mm)
+        .add_sample(29.004 * units.deg, 5.079 * units.mm)
+        .add_sample(31.076 * units.deg, 4.521 * units.mm)
+        .add_sample(33.147 * units.deg, 3.987 * units.mm)
+        .add_sample(35.219 * units.deg, 3.487 * units.mm)
+        .add_sample(37.291 * units.deg, 3.043 * units.mm)
+        .add_sample(39.363 * units.deg, 2.645 * units.mm)
+        .add_sample(41.434 * units.deg, 2.281 * units.mm)
+        .add_sample(43.506 * units.deg, 1.952 * units.mm)
+        .add_sample(45.578 * units.deg, 1.671 * units.mm)
+        .add_sample(47.649 * units.deg, 1.415 * units.mm)
+        .add_sample(49.721 * units.deg, 1.181 * units.mm)
+        .add_sample(51.793 * units.deg, 0.972 * units.mm)
+        .add_sample(53.865 * units.deg, 0.793 * units.mm)
+        .add_sample(55.936 * units.deg, 0.629 * units.mm)
+        .add_sample(58.008 * units.deg, 0.485 * units.mm)
+        .add_sample(60.080 * units.deg, 0.335 * units.mm)
+        .add_sample(62.151 * units.deg, 0.155 * units.mm)
+        .add_sample(64.223 * units.deg, 0.045 * units.mm)
+        .add_sample(66.295 * units.deg, 0.000 * units.mm)
+}
+
+public node intake_flow {
+    alias output __out: _intake_flow;
+    function _intake_flow(0.307 * units.mm)
+    _intake_flow
+        .add_flow_sample(0.000, 0.0)
+        .add_flow_sample(0.307, 13.5)
+        .add_flow_sample(0.615, 26.4)
+        .add_flow_sample(0.922, 38.6)
+        .add_flow_sample(1.229, 49.8)
+        .add_flow_sample(1.536, 60.3)
+        .add_flow_sample(1.844, 70.2)
+        .add_flow_sample(2.151, 79.6)
+        .add_flow_sample(2.458, 88.7)
+        .add_flow_sample(2.765, 97.4)
+        .add_flow_sample(3.073, 105.9)
+        .add_flow_sample(3.380, 114.1)
+        .add_flow_sample(3.687, 122.1)
+        .add_flow_sample(3.994, 129.8)
+        .add_flow_sample(4.302, 137.4)
+        .add_flow_sample(4.609, 144.8)
+        .add_flow_sample(4.916, 152.1)
+        .add_flow_sample(5.223, 159.2)
+        .add_flow_sample(5.531, 166.2)
+        .add_flow_sample(5.838, 173.0)
+        .add_flow_sample(6.145, 179.7)
+        .add_flow_sample(6.452, 186.3)
+        .add_flow_sample(6.760, 192.8)
+        .add_flow_sample(7.067, 199.1)
+        .add_flow_sample(7.374, 205.4)
+        .add_flow_sample(7.681, 211.5)
+        .add_flow_sample(7.989, 217.6)
+        .add_flow_sample(8.296, 223.6)
+        .add_flow_sample(8.603, 229.5)
+        .add_flow_sample(8.910, 235.3)
+        .add_flow_sample(9.218, 241.1)
+        .add_flow_sample(9.525, 246.9)
+}
+
+public node exhaust_flow {
+    alias output __out: _exhaust_flow;
+    function _exhaust_flow(0.307 * units.mm)
+    _exhaust_flow
+        .add_flow_sample(0.000, 0.0)
+        .add_flow_sample(0.307, 15.7)
+        .add_flow_sample(0.615, 30.8)
+        .add_flow_sample(0.922, 45.0)
+        .add_flow_sample(1.229, 58.1)
+        .add_flow_sample(1.536, 70.4)
+        .add_flow_sample(1.844, 81.9)
+        .add_flow_sample(2.151, 92.9)
+        .add_flow_sample(2.458, 103.5)
+        .add_flow_sample(2.765, 113.7)
+        .add_flow_sample(3.073, 123.5)
+        .add_flow_sample(3.380, 133.1)
+        .add_flow_sample(3.687, 142.4)
+        .add_flow_sample(3.994, 151.5)
+        .add_flow_sample(4.302, 160.3)
+        .add_flow_sample(4.609, 169.0)
+        .add_flow_sample(4.916, 177.4)
+        .add_flow_sample(5.223, 185.7)
+        .add_flow_sample(5.531, 193.9)
+        .add_flow_sample(5.838, 201.8)
+        .add_flow_sample(6.145, 209.6)
+        .add_flow_sample(6.452, 217.3)
+        .add_flow_sample(6.760, 224.9)
+        .add_flow_sample(7.067, 232.3)
+        .add_flow_sample(7.374, 239.6)
+        .add_flow_sample(7.681, 246.8)
+        .add_flow_sample(7.989, 253.9)
+        .add_flow_sample(8.296, 260.8)
+        .add_flow_sample(8.603, 267.7)
+        .add_flow_sample(8.910, 274.5)
+        .add_flow_sample(9.218, 281.3)
+        .add_flow_sample(9.525, 288.0)
+}
+
+intake_lobe_profile intake_lobe_profile()
+exhaust_lobe_profile exhaust_lobe_profile()
+
+intake_flow intake_flow()
+exhaust_flow exhaust_flow()
+
+private node add_lobes {
+    input base;
+    input shift: 0.0;
+    input var;
+    input this;
+    alias output __out: this;
+
+    this.add_lobe(base + var.s1 * rot_base + shift)
+    this.add_lobe(base + var.s2 * rot_base + shift)
+    this.add_lobe(base + var.s3 * rot_base + shift)
+    this.add_lobe(base + var.s4 * rot_base + shift)
+    this.add_lobe(base + var.s5 * rot_base + shift)
+    this.add_lobe(base + var.s6 * rot_base + shift)
+}
+
+public node bank_builder {
+    input var;
+    input chamber_volume;
+    input rods;
+    input incline;
+    input phasing;
+    input ignition;
+    input intake;
+    input exhaust;
+    input pls;
+    input flip: false;
+
+    output bank: _b0;
+
+    ignition_wire _wire1()
+    ignition_wire _wire2()
+    ignition_wire _wire3()
+    ignition_wire _wire4()
+    ignition_wire _wire5()
+    ignition_wire _wire6()
+
+    piston_parameters piston_params(
+        mass: piston_mass * units.g,
+        blowby: k_28inH2O(0.034),
+        compression_height: compression_height,
+        wrist_pin_position: 0.0,
+        displacement: 0.0
+    )
+
+    cylinder_bank_parameters bank_params(
+        bore: bore * units.mm,
+        deck_height: (con_rod + stroke / 2.0) * units.mm + compression_height
+    )
+
+    connecting_rod_parameters cr_params(
+        mass: con_rod_mass * units.g,
+        moment_of_inertia: rod_moment_of_inertia(
+            mass: con_rod_mass * units.g,
+            length: con_rod * units.mm
+        ),
+        center_of_mass: 0.0,
+        length: con_rod * units.mm
+    )
+
+    camshaft _intake_cam_0(base_radius: 20.6 * units.mm, lobe_profile: intake_lobe_profile)
+    camshaft _exhaust_cam_0(base_radius: 20.6 * units.mm, lobe_profile: exhaust_lobe_profile)
+
+    _intake_cam_0.add_lobes(ILC, phasing, var)
+    _exhaust_cam_0.add_lobes(ELC, phasing, var)
+
+    ignition.connect_wire(_wire1, rot_base * var.s1 + phasing)
+    ignition.connect_wire(_wire2, rot_base * var.s2 + phasing)
+    ignition.connect_wire(_wire3, rot_base * var.s3 + phasing)
+    ignition.connect_wire(_wire4, rot_base * var.s4 + phasing)
+    ignition.connect_wire(_wire5, rot_base * var.s5 + phasing)
+    ignition.connect_wire(_wire6, rot_base * var.s6 + phasing)
+
+    cylinder_bank _b0(bank_params, angle: incline)
+
+    _b0
+    .add_cylinder(
+            piston: piston(piston_params),
+            connecting_rod: rods.cr0,
+            rod_journal: rods.rj0,
+            intake: intake,
+            exhaust_system: exhaust,
+            primary_length: pls.pl0,
+            ignition_wire: _wire1
+        )
+    .add_cylinder(
+            piston: piston(piston_params),
+            connecting_rod: rods.cr1,
+            rod_journal: rods.rj1,
+            intake: intake,
+            exhaust_system: exhaust,
+            primary_length: pls.pl1,
+            ignition_wire: _wire2
+        )
+    .add_cylinder(
+            piston: piston(piston_params),
+            connecting_rod: rods.cr2,
+            rod_journal: rods.rj2,
+            intake: intake,
+            exhaust_system: exhaust,
+            primary_length: pls.pl2,
+            ignition_wire: _wire3
+        )
+    .add_cylinder(
+            piston: piston(piston_params),
+            connecting_rod: rods.cr3,
+            rod_journal: rods.rj3,
+            intake: intake,
+            exhaust_system: exhaust,
+            primary_length: pls.pl3,
+            ignition_wire: _wire4
+        )
+    .add_cylinder(
+            piston: piston(piston_params),
+            connecting_rod: rods.cr4,
+            rod_journal: rods.rj4,
+            intake: intake,
+            exhaust_system: exhaust,
+            primary_length: pls.pl4,
+            ignition_wire: _wire5
+        )
+    .add_cylinder(
+            piston: piston(piston_params),
+            connecting_rod: rods.cr5,
+            rod_journal: rods.rj5,
+            intake: intake,
+            exhaust_system: exhaust,
+            primary_length: pls.pl5,
+            ignition_wire: _wire6
+        )
+
+    _b0.set_cylinder_head(
+        head(
+            chamber_volume: chamber_volume,
+            intake_camshaft: _intake_cam_0,
+            exhaust_camshaft: _exhaust_cam_0,
+            flip_display: flip
+        )
+    )
+}
+
+private node add_flow_sample {
+    input lift;
+    input flow;
+    input this;
+    alias output __out: this;
+
+    this.add_sample(lift * units.mm, k_28inH2O(flow))
+}
+
+public node head {
+    // port_flow.py v1.9
+    // intake port area: 24.7 cm²; saturated lift: 13.75 mm
+    // exhaust port area: 24.7 cm²; saturated lift: 13.75 mm
+    // cylinder volume: 1220.5 cm³ (74.48 CI); engine volume: 14.646 L (893.73 CI)
+    // chamber volume: 235.6 cm³ (14.38 CI); conrod/stroke 2.071; N.A.C.C. 86.70
+    // 32 harmonic intake runner length: 20.9 cm; diameter: 3.9 cm
+    // primary length: 5.4 cm, area: 27.2 cm², diameter: 5.9 cm
+    // collector diameter: 11.2 cm, area: 97.8 cm²
+
+    input chamber_volume;
+    input intake_camshaft;
+    input exhaust_camshaft;
+    input flip_display: false;
+    
+    alias output __out: head;
+    generic_cylinder_head head(
+        chamber_volume: chamber_volume * units.cc,
+        intake_runner_volume: 250.7 * units.cc,
+        intake_runner_cross_section_area: 12.0 * units.cm2,
+        exhaust_runner_volume: 83.6 * units.cc,
+        exhaust_runner_cross_section_area: 27.2 * units.cm2,
+
+        intake_port_flow: intake_flow,
+        exhaust_port_flow: exhaust_flow,
+        valvetrain: standard_valvetrain(
+            intake_camshaft: intake_camshaft,
+            exhaust_camshaft: exhaust_camshaft
+        ),
+        flip_display: flip_display
+    )
+}
+
+public node crank {
+    input phasing;
+    input var;
+
+    output c: _c;
+    output rj0: _rj0;
+    output rj1: _rj1;
+    output rj2: _rj2;
+    output rj3: _rj3;
+    output rj4: _rj4;
+    output rj5: _rj5;
+
+    label crank_moment(disk_moment_of_inertia(mass: crank_mass * units.kg, radius: (stroke / 2.0) * units.mm))
+    label flywheel_moment(disk_moment_of_inertia(mass: flywheel_mass * units.kg, radius: (stroke * 3.5) * units.mm))
+    label other_moment(disk_moment_of_inertia(mass: 1 * units.kg, radius: 1.0 * units.cm))
+
+    crankshaft _c(
+        throw: (stroke / 2.0) * units.mm,
+        flywheel_mass: flywheel_mass * units.kg,
+        mass: crank_mass * units.kg,
+        friction_torque: 22.0 * units.Nm,
+        moment_of_inertia: crank_moment + flywheel_moment + other_moment,
+        tdc: 0.0
+    )
+
+    rod_journal _rj0(angle: rot_base * var.s1 + rot90 + vee / 2)
+    rod_journal _rj1(angle: rot_base * var.s2 + rot90 + vee / 2)
+    rod_journal _rj2(angle: rot_base * var.s3 + rot90 + vee / 2)
+    rod_journal _rj3(angle: rot_base * var.s4 + rot90 + vee / 2)
+    rod_journal _rj4(angle: rot_base * var.s5 + rot90 + vee / 2)
+    rod_journal _rj5(angle: rot_base * var.s6 + rot90 + vee / 2)
+
+    _c
+        .add_rod_journal(_rj0)
+        .add_rod_journal(_rj1)
+        .add_rod_journal(_rj2)
+        .add_rod_journal(_rj3)
+        .add_rod_journal(_rj4)
+        .add_rod_journal(_rj5)
+}
+
+public node r0 {
+    input rods;
+    output cr0: rods.cr0_0;
+    output cr1: rods.cr1_0;
+    output cr2: rods.cr2_0;
+    output cr3: rods.cr3_0;
+    output cr4: rods.cr4_0;
+    output cr5: rods.cr5_0;
+    output rj0: rods.rj0_0;
+    output rj1: rods.rj1_0;
+    output rj2: rods.rj2_0;
+    output rj3: rods.rj3_0;
+    output rj4: rods.rj4_0;
+    output rj5: rods.rj5_0;
+}
+
+public node r1 {
+    input rods;
+    output cr0: rods.cr0_1;
+    output cr1: rods.cr1_1;
+    output cr2: rods.cr2_1;
+    output cr3: rods.cr3_1;
+    output cr4: rods.cr4_1;
+    output cr5: rods.cr5_1;
+    output rj0: rods.rj0_1;
+    output rj1: rods.rj1_1;
+    output rj2: rods.rj2_1;
+    output rj3: rods.rj3_1;
+    output rj4: rods.rj4_1;
+    output rj5: rods.rj5_1;
+}
+
+public node rods {
+    input crank;
+    output cr0_0: mcr0; output cr1_0: mcr1; output cr2_0: mcr2; output cr3_0: mcr3; output cr4_0: mcr4; output cr5_0: mcr5;
+    output rj0_0: crank.rj0; output rj1_0: crank.rj1; output rj2_0: crank.rj2; output rj3_0: crank.rj3; output rj4_0: crank.rj4; output rj5_0: crank.rj5;
+    output rj0_1: sj0_0; output rj1_1: sj1_0; output rj2_1: sj2_0; output rj3_1: sj3_0; output rj4_1: sj4_0; output rj5_1: sj5_0;
+    output cr0_1: sr0_0; output cr1_1: sr1_0; output cr2_1: sr2_0; output cr3_1: sr3_0; output cr4_1: sr4_0; output cr5_1: sr5_0;
+
+    connecting_rod_parameters master_rod_params(
+        mass: con_rod_mass * units.g,
+        moment_of_inertia: rod_moment_of_inertia(
+            mass: con_rod_mass * units.g,
+            length: con_rod * units.mm
+        ),
+        slave_throw: R1 * units.mm,
+        center_of_mass: 0.0,
+        length: con_rod * units.mm
+    )
+
+    connecting_rod_parameters slave_rod_params(
+        mass: slave_rod_mass * units.g,
+        moment_of_inertia: rod_moment_of_inertia(
+            mass: slave_rod_mass * units.g,
+            length: L1 * units.mm
+        ),
+        center_of_mass: 0.0,
+        length: L1 * units.mm
+    )
+
+    connecting_rod mcr0(master_rod_params)
+    connecting_rod mcr1(master_rod_params)
+    connecting_rod mcr2(master_rod_params)
+    connecting_rod mcr3(master_rod_params)
+    connecting_rod mcr4(master_rod_params)
+    connecting_rod mcr5(master_rod_params)
+
+    connecting_rod sr0_0(slave_rod_params)
+    connecting_rod sr1_0(slave_rod_params)
+    connecting_rod sr2_0(slave_rod_params)
+    connecting_rod sr3_0(slave_rod_params)
+    connecting_rod sr4_0(slave_rod_params)
+    connecting_rod sr5_0(slave_rod_params)
+
+    rod_journal sj0_0(angle: -psi)
+    rod_journal sj1_0(angle: -psi)
+    rod_journal sj2_0(angle: -psi)
+    rod_journal sj3_0(angle: -psi)
+    rod_journal sj4_0(angle: -psi)
+    rod_journal sj5_0(angle: -psi)
+
+    mcr0.add_slave_journal(sj0_0)
+    mcr1.add_slave_journal(sj1_0)
+    mcr2.add_slave_journal(sj2_0)
+    mcr3.add_slave_journal(sj3_0)
+    mcr4.add_slave_journal(sj4_0)
+    mcr5.add_slave_journal(sj5_0)
+}
+
+public node eng {
+    alias output __out: engine;
+
+    engine engine(
+        name: "Scripps 302",
+        starter_torque: 200 * units.Nm,
+        starter_speed: 200 * units.rpm,
+        redline: redline * units.rpm,
+        fuel: s30(),
+        throttle_gamma: 1.5,
+        jitter: 0.9,
+        noise: 0.1,
+        hf_gain: 0.009,
+        simulation_frequency: 8000,
+        dyno_min_speed: 500 * units.rpm
+    )
+
+    ////////////////////////////////////////
+    ///////// change variants here /////////
+    ////////////////////////////////////////
+    variant_0 variant()
+
+    crank c0(vee / 2 + rot90, variant)
+    rods r(c0)
+    pl_0 pls() 
+
+    ignition_module ignition(timing_curve: timing_curve, rev_limit: redline * 1.5 * units.rpm, limiter_duration: 0.05)
+
+    bank_builder bank0(
+        var: variant,
+        chamber_volume: 235.613,
+        rods: r0(r),
+        incline: vee / 2,
+        phasing: 0,
+        ignition: ignition,
+        intake: intake,
+        exhaust: exhaust0,
+        pls: pls,
+        flip: true
+    )
+
+    bank_builder bank1(
+        var: variant,
+        chamber_volume: 235.889,
+        rods: r1(r),
+        incline: -vee / 2,
+        phasing: vee + rot360,
+        ignition: ignition,
+        intake: intake,
+        exhaust: exhaust1,
+        pls: pls
+    )
+    label collector_cross_section_area(48.9)
+
+    label exhaust_pipe_length_0(300.0) // cm
+    label exhaust_volume_0(collector_cross_section_area * exhaust_pipe_length_0 / 1000.0) // Litres
+
+    label exhaust_pipe_length_1(300.0) // cm
+    label exhaust_volume_1(collector_cross_section_area * exhaust_pipe_length_1 / 1000.0) // Litres
+
+    intake intake(
+        plenum_volume: 4.8 * units.L,
+        plenum_cross_section_area: 71.9 * units.cm2,
+        runner_length: 20.9 * units.cm,
+        intake_flow_rate: k_carb(610.2),
+        idle_flow_rate: k_carb(0.02),
+        idle_throttle_plate_position: 0.991,
+        runner_flow_rate: k_carb(101.7),
+        velocity_decay: 0.05
+    )
+    
+    exhaust_system_parameters es_params0(
+        outlet_flow_rate: k_carb(508.5),
+        collector_cross_section_area: 48.9 * units.cm2,
+        length: exhaust_pipe_length_0 * units.cm,
+        primary_tube_length: 5.4 * units.cm,
+        primary_flow_rate: k_carb(169.5),
+        velocity_decay: 0.5,
+        audio_volume: 0.0005,
+        volume: (exhaust_volume_0 + 5.0) * units.L
+    )
+
+    exhaust_system_parameters es_params1(
+        outlet_flow_rate: k_carb(508.5),
+        collector_cross_section_area: 48.9 * units.cm2,
+        length: exhaust_pipe_length_1 * units.cm,
+        primary_tube_length: 5.4 * units.cm,
+        primary_flow_rate: k_carb(169.5),
+        velocity_decay: 0.5,
+        audio_volume: 0.0005,
+        volume: (exhaust_volume_1 + 5.0) * units.L
+    )
+
+    exhaust_system exhaust0(es_params0, impulse_response: impulse_response(filename: "../../impulse_responses/smooth_56.wav"))
+    exhaust_system exhaust1(es_params1, impulse_response: impulse_response(filename: "../../impulse_responses/smooth_58.wav"))
+
+    function timing_curve(166.7 * units.rpm)
+    timing_curve
+        .add_sample(0.0 * units.rpm, 2.0 * units.deg)
+        .add_sample(166.7 * units.rpm, 2.0 * units.deg)
+        .add_sample(333.3 * units.rpm, 2.0 * units.deg)
+        .add_sample(500.0 * units.rpm, 2.0 * units.deg)
+        .add_sample(666.7 * units.rpm, 6.7 * units.deg)
+        .add_sample(833.3 * units.rpm, 10.6 * units.deg)
+        .add_sample(1000.0 * units.rpm, 13.7 * units.deg)
+        .add_sample(1166.7 * units.rpm, 16.2 * units.deg)
+        .add_sample(1333.3 * units.rpm, 18.3 * units.deg)
+        .add_sample(1500.0 * units.rpm, 19.9 * units.deg)
+        .add_sample(1666.7 * units.rpm, 21.3 * units.deg)
+        .add_sample(1833.3 * units.rpm, 22.4 * units.deg)
+        .add_sample(2000.0 * units.rpm, 23.2 * units.deg)
+        .add_sample(2166.7 * units.rpm, 24.0 * units.deg)
+        .add_sample(2333.3 * units.rpm, 24.5 * units.deg)
+        .add_sample(2500.0 * units.rpm, 25.0 * units.deg)
+        .add_sample(2666.7 * units.rpm, -12.5 * units.deg)
+        .add_sample(2833.3 * units.rpm, -25.0 * units.deg)
+
+    engine
+        .add_crankshaft(c0.c)
+        .add_cylinder_bank(bank0.bank)
+        .add_cylinder_bank(bank1.bank)
+        .add_ignition_module(ignition)
+}
+
+
+label spacing_factor(1.2)
+label flange_density(1.0 * exhaust_delay_coeff)
+label sh((50.8 / exhaust_delay_coeff) * units.cm)
+
+private node pl_0 {
+    output pl0: _pl0;
+    output pl1: _pl1;
+    output pl2: _pl2;
+    output pl3: _pl3;
+    output pl4: _pl4;
+    output pl5: _pl5;
+
+    float _pl0((5.8 * bore * spacing_factor / flange_density) * units.mm)
+    float _pl1((4.8 * bore * spacing_factor / flange_density) * units.mm)
+    float _pl2((3.8 * bore * spacing_factor / flange_density) * units.mm)
+    float _pl3((3.0 * bore * spacing_factor / flange_density) * units.mm)
+    float _pl4((2.0 * bore * spacing_factor / flange_density) * units.mm)
+    float _pl5((1.0 * bore * spacing_factor / flange_density) * units.mm)
+}
+
+import "../../chassis/tank/m1cc.mr"
+
+run(
+    engine: eng(),
+    transmission: trn(),
+    vehicle: veh()
+)

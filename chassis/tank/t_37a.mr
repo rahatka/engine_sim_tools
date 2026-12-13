@@ -1,0 +1,157 @@
+import "engine_sim.mr"
+
+units units()
+
+public node veh {
+
+    // T-37A
+    //
+    // Wikipedia:
+    //
+    // combat weight = 3.2 t
+    //
+    // dimensions:
+    //   length = 3730 mm
+    //   width  = 1940 mm
+    //   height = 1840 mm
+    //
+    // engine:
+    //   GAZ-AA
+    //   40 hp @ 2200 rpm
+    //
+    // maximum road speed:
+    //   40 km/h
+    //
+    // track:
+    //   86 links per side
+    //   width = 200 mm
+    //   pitch = 87 mm
+    //
+    // transmission:
+    //   GAZ-AA 4-speed gearbox
+    //   bevel final drive
+    //   GAZ-AA differential
+    //
+    //
+    // RECONSTRUCTION OF DRIVE SPROCKET:
+    //
+    // Standard GAZ-AA final drive:
+    //   6.60 : 1
+    //
+    // If the T-37A sprocket has 23 effective teeth:
+    //
+    // circumference =
+    //   23 * 87 mm
+    //   = 2001 mm
+    //
+    // pitch diameter =
+    //   2001 / pi
+    //   = 636.94 mm
+    //
+    //
+    // Top speed:
+    //
+    //   engine = 2200 rpm
+    //   4th gear = 1.00
+    //   final drive = 6.60
+    //
+    //   sprocket rpm =
+    //       2200 / 6.60
+    //       = 333.33 rpm
+    //
+    //   speed =
+    //       333.33 * 2.001 * 60 / 1000
+    //       = 40.02 km/h
+    //
+    // This essentially exactly reproduces
+    // Wikipedia's quoted 40 km/h.
+    //
+    // Therefore 23 teeth + 6.60 final drive
+    // is a very plausible reconstruction.
+
+    input diff_ratio: 6.60;
+
+    alias output __out: vehicle;
+
+    label car_mass(3200) // 3.2 t combat weight
+
+    vehicle vehicle(
+        mass: car_mass * units.kg,
+
+        drag_coefficient: 0.6,
+
+        cross_sectional_area:
+            (1940 * units.mm) * (1840 * units.mm),
+
+        diff_ratio: diff_ratio,
+
+        // Track pitch = 87 mm
+        //
+        // reconstructed sprocket:
+        // 23 effective teeth
+        //
+        // effective circumference:
+        // 23 * 87 = 2001 mm
+        //
+        // effective pitch diameter:
+        // 2001 / pi = 636.94 mm
+        tire_radius: (636.94 / 2) * units.mm,
+
+        rolling_resistance: 0.06 * car_mass * 9.81
+    )
+}
+
+
+// T-37A
+//
+// Engine:
+// GAZ-AA
+//
+// inline-4 petrol
+// 3280 cc
+// 40 hp @ 2200 rpm
+//
+// Transmission:
+//
+// Wikipedia explicitly states:
+//   4-speed gearbox from GAZ-AA
+//   4 forward / 1 reverse
+//
+// Standard GAZ-AA gearbox:
+//
+// 1st = 6.40
+// 2nd = 3.09
+// 3rd = 1.69
+// 4th = 1.00
+// rev = 7.82
+//
+// Standard GAZ-AA final drive:
+//   6.60
+//
+public node trn {
+
+    // GAZ-AA / Ford-AA engine:
+    // roughly 170-175 Nm peak torque
+    //
+    // 300 Nm = clutch capacity,
+    // not engine output torque.
+    input torque: 300.0 * units.Nm;
+
+    alias output __out:
+        transmission(
+            max_clutch_torque: torque,
+
+            max_clutch_flex: 10 * units.deg,
+            limit_clutch_flex: true,
+
+            clutch_stiffness: 80 * units.Nm / units.deg,
+            clutch_damping: 3.0,
+
+            simulate_flex: true
+        )
+
+        .add_gear(6.400) // 1st — ~6.25 km/h @ 2200 rpm
+        .add_gear(3.090) // 2nd — ~12.95 km/h
+        .add_gear(1.690) // 3rd — ~23.68 km/h
+        .add_gear(1.000);// 4th — ~40.02 km/h
+}

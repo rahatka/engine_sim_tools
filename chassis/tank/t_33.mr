@@ -1,0 +1,120 @@
+import "engine_sim.mr"
+
+units units()
+
+public node veh {
+
+    // T-33 "Selezen"
+    //
+    // Exact T-33 final-drive ratio does not appear to be published.
+    //
+    // Reconstructed value: ~4.5
+    //
+    // With:
+    //   engine = 2400 rpm
+    //   4th gear = 1.00
+    //   Carden-Loyd type track:
+    //      pitch ≈ 44.45 mm
+    //      sprocket ≈ 30 teeth
+    //
+    // effective circumference:
+    //   30 * 44.45 = 1333.5 mm
+    //
+    // pitch diameter:
+    //   1333.5 / pi = 424.5 mm
+    //
+    // 2400 rpm / 4.5 * 1.3335 m
+    //   = ~42.7 km/h
+    //
+    // This matches the reported T-33 road speed
+    // of ~42 km/h extremely closely.
+    input diff_ratio: 4.5;
+
+    alias output __out: vehicle;
+
+    label car_mass(3050) // 3050 kg combat weight; often rounded to 3.0 t
+
+    vehicle vehicle(
+        mass: car_mass * units.kg,
+
+        drag_coefficient: 0.6,
+
+        cross_sectional_area:
+            (2105 * units.mm) * (1845 * units.mm),
+
+        diff_ratio: diff_ratio,
+
+        // T-33 running gear was derived from the
+        // Vickers-Carden-Loyd family.
+        //
+        // Carden-Loyd track:
+        // pitch ≈ 44.45 mm (1.75 in)
+        // sprocket ≈ 30 teeth
+        //
+        // effective circumference:
+        // 30 * 44.45 = 1333.5 mm
+        //
+        // effective pitch diameter:
+        // 1333.5 / pi = 424.5 mm
+        tire_radius: (424.5 / 2) * units.mm,
+
+        // Firm road / hard ground approximation
+        rolling_resistance: 0.06 * car_mass * 9.81
+    )
+}
+
+
+// T-33 "Selezen", 1932
+//
+// Engine:
+// AMO-2 / AMO-3 type
+// Hercules WXB-derived inline-6
+// ~4.88 L
+//
+// Historical sources disagree on exact designation:
+//   AMO-2 — 63 hp @ 2400 rpm
+//   AMO-3 — commonly also quoted for the prototype
+//
+// Some secondary sources incorrectly/alternatively
+// give Ford-AA 40 hp.
+//
+// T-33:
+// ~63 hp @ 2400 rpm
+//
+// Gearbox:
+// AMO-2 / AMO-3 automotive 4-speed manual
+//
+// Ratios:
+// 1st  5.35
+// 2nd  2.84
+// 3rd  1.76
+// 4th  1.00
+// rev  6.25
+//
+public node trn {
+
+    // Hercules WXB / AMO engine peak torque:
+    // approximately 245 Nm.
+    //
+    // 400 Nm here is a reasonable clutch capacity,
+    // not engine output torque.
+    input torque: 400.0 * units.Nm;
+
+    alias output __out:
+        transmission(
+            max_clutch_torque: torque,
+
+            max_clutch_flex: 10 * units.deg,
+            limit_clutch_flex: true,
+
+            clutch_stiffness: 100 * units.Nm / units.deg,
+            clutch_damping: 3.0,
+
+            simulate_flex: true
+        )
+
+        .add_gear(5.350) // 1st — ~8.0 km/h @ 2400 rpm
+        .add_gear(2.840) // 2nd — ~15.0 km/h
+        .add_gear(1.760) // 3rd — ~24.2 km/h
+        .add_gear(1.000);// 4th — ~42.7 km/h
+}

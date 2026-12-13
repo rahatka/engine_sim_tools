@@ -3,9 +3,9 @@ import numpy as np
 
 num_values = 16
 
-start_val = 16.0
-end_val = 135.0
-steepness_factor = 0.83
+start_val = 14.0
+end_val = 150.0
+steepness_factor = 0.8
 
 x_values = np.linspace(0, 1, num_values)
 values = start_val + (end_val - start_val) * np.power(x_values, steepness_factor)
